@@ -3,46 +3,150 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>پونگ — بازی دونفره</title>
+<title>پونگ — بازی دونفره و بازی با کامپیوتر</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
-    margin: 0; min-height: 100vh; padding: 24px 16px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    margin: 0; min-height: 100vh; padding: 20px 16px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
     background: radial-gradient(ellipse at top, #1e293b 0%, #0b1020 60%);
     color: #e2e8f0; font-family: Tahoma, "Segoe UI", "Vazirmatn", sans-serif;
   }
-  h1 { margin: 0; font-size: 30px; letter-spacing: 1px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: 1px; }
   h1 small { display: block; font-size: 13px; font-weight: normal; color: #94a3b8; margin-top: 4px; text-align: center; letter-spacing: 0; }
-  .wrap { width: min(96vw, 800px); }
+
+  .stage { position: relative; width: min(96vw, 800px); }
   canvas {
     display: block; width: 100%; height: auto; aspect-ratio: 8 / 5;
     border-radius: 12px; background: #0b1020;
     box-shadow: 0 12px 40px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .06);
   }
-  .help { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; font-size: 14px; color: #cbd5e1; text-align: center; }
-  kbd {
-    display: inline-block; min-width: 26px; padding: 1px 8px; margin: 0 2px;
-    background: #1e293b; border: 1px solid #475569; border-bottom-width: 3px; border-radius: 6px;
-    font-family: Consolas, monospace; font-size: 13px; color: #f8fafc; text-align: center;
+
+  /* ---------- لایه‌های روی صفحه (منو، اسم‌ها، نتیجه، تاریخچه) ---------- */
+  .overlay {
+    position: absolute; inset: 0; padding: 18px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: rgba(11, 16, 32, .86); border-radius: 12px; text-align: center;
   }
-  .p1 kbd { border-color: #38bdf8; }
-  .p2 kbd { border-color: #fb923c; }
-  .keys { color: #94a3b8; }
+  .overlay.hidden { display: none; }
+  .overlay h2 { margin: 0; font-size: 26px; }
+  .overlay p.sub { margin: 0; color: #94a3b8; font-size: 14px; }
+  button {
+    font: inherit; font-size: 17px; padding: 10px 22px; min-width: 280px;
+    border-radius: 10px; border: 1px solid #475569; background: #1e293b; color: #f8fafc; cursor: pointer;
+  }
+  button:hover { background: #334155; }
+  button.primary { background: #0ea5e9; border-color: #0ea5e9; color: #06202b; font-weight: bold; }
+  button.primary:hover { background: #38bdf8; }
+  button.ghost { background: transparent; border-color: transparent; color: #94a3b8; font-size: 15px; min-width: 0; }
+  button.ghost:hover { color: #e2e8f0; background: transparent; }
+  button.small { min-width: 0; font-size: 14px; padding: 6px 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cbd5e1; width: 320px; }
+  input {
+    font: inherit; font-size: 17px; padding: 8px 12px; border-radius: 8px;
+    border: 1px solid #475569; background: #0b1020; color: #f8fafc; text-align: center;
+  }
+  input:focus { outline: 2px solid #38bdf8; }
+  input.err { border-color: #ef4444; }
+
+  /* نتیجه‌ی پایان بازی: ستونی، هر بازیکن یک سطر */
+  .score-col { display: flex; flex-direction: column; gap: 8px; width: 320px; font-size: 20px; }
+  .score-col .srow {
+    display: flex; justify-content: space-between; align-items: center; gap: 20px;
+    padding: 8px 16px; border-radius: 8px; background: rgba(255, 255, 255, .06);
+  }
+  .score-col .srow.winner { outline: 2px solid #38bdf8; }
+  .score-col .srow .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .score-col .srow .s { font-weight: bold; font-size: 24px; }
+
+  /* تاریخچه */
+  .hist-wrap { width: 100%; max-height: 270px; overflow: auto; border-radius: 8px; border: 1px solid #334155; }
+  table.hist { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.hist th, table.hist td { padding: 6px 8px; border-bottom: 1px solid #1e293b; text-align: center; white-space: nowrap; }
+  table.hist th { background: #111a2e; position: sticky; top: 0; }
+  table.hist tr.w1 td:first-child { box-shadow: inset 3px 0 0 #38bdf8; }
+  table.hist tr.w2 td:first-child { box-shadow: inset 3px 0 0 #fb923c; }
+  .empty { color: #94a3b8; font-size: 14px; padding: 20px; }
+
+  .help { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 24px; font-size: 13px; color: #94a3b8; text-align: center; }
+  kbd {
+    display: inline-block; min-width: 24px; padding: 0 7px; margin: 0 1px;
+    background: #1e293b; border: 1px solid #475569; border-bottom-width: 3px; border-radius: 6px;
+    font-family: Consolas, monospace; font-size: 12px; color: #f8fafc; text-align: center;
+  }
+  .toast {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: #1e293b; border: 1px solid #475569; color: #f8fafc; font-size: 14px;
+    padding: 6px 14px; border-radius: 8px; opacity: 0; transition: opacity .25s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
 </style>
 </head>
 <body>
-  <h1>پونگ<small>بازی دونفره روی یک کیبورد — برگرفته از اولین بازی ویدئویی دنیا (۱۹۷۲)</small></h1>
-  <div class="wrap"><canvas id="game" width="800" height="500"></canvas></div>
-  <div class="help">
-    <span class="p1">بازیکن ۱ (راکت چپ): <kbd>W</kbd><kbd>S</kbd></span>
-    <span class="p2">بازیکن ۲ (راکت راست): <kbd>↑</kbd><kbd>↓</kbd></span>
-    <span class="keys"><kbd>Space</kbd> شروع / توقف · <kbd>R</kbd> مسابقه‌ی جدید · <kbd>M</kbd> صدا</span>
-    <span class="keys">← / → یا A / D : تغییر حالت بازی</span>
+  <h1>پونگ<small>بازی دونفره روی یک کیبورد، یا یک‌نفره در برابر کامپیوتر — بدون نیاز به اینترنت</small></h1>
+
+  <div class="stage">
+    <canvas id="game" width="800" height="500"></canvas>
+
+    <!-- ۱) منوی شروع: اول از همه می‌پرسد چطور می‌خواهی بازی کنی -->
+    <div class="overlay" id="ovMenu">
+      <h2>چطور می‌خواهی بازی کنی؟</h2>
+      <button class="primary" id="btn2p">👥 دو نفره — روی یک کیبورد</button>
+      <button id="btnCpu">🤖 یک‌نفره — در برابر کامپیوتر</button>
+      <button class="ghost" id="btnHist0">📜 تاریخچه‌ی بازی‌ها</button>
+    </div>
+
+    <!-- ۲) اسم بازیکن‌ها -->
+    <div class="overlay hidden" id="ovNames">
+      <h2 id="namesTitle">اسم بازیکن‌ها را بنویس</h2>
+      <label>بازیکن ۱ (راکت چپ — کلیدهای W / S)
+        <input id="inP1" maxlength="20" placeholder="مثلاً علی" autocomplete="off">
+      </label>
+      <label id="lblP2">بازیکن ۲ (راکت راست — کلیدهای ↑ / ↓)
+        <input id="inP2" maxlength="20" placeholder="مثلاً رضا" autocomplete="off">
+      </label>
+      <button class="primary" id="btnStart">شروع بازی</button>
+      <p class="sub">یا کلید <kbd>Space</kbd> را بزن</p>
+      <button class="ghost" id="btnBack">← بازگشت</button>
+    </div>
+
+    <!-- ۳) پایان بازی: نتیجه به‌صورت ستونی -->
+    <div class="overlay hidden" id="ovOver">
+      <h2 id="overTitle">—</h2>
+      <div class="score-col" id="overScore"></div>
+      <p class="sub" id="overSaved">نتیجه در تاریخچه‌ی این کامپیوتر ذخیره شد.</p>
+      <div class="row">
+        <button class="primary" id="btnRematch">بازی دوباره با همین بازیکن‌ها</button>
+        <button id="btnMenu">منوی اصلی</button>
+      </div>
+      <p class="sub"><kbd>Space</kbd> بازی دوباره · <kbd>Esc</kbd> منو</p>
+    </div>
+
+    <!-- ۴) تاریخچه -->
+    <div class="overlay hidden" id="ovHist">
+      <h2>تاریخچه‌ی بازی‌ها</h2>
+      <div class="hist-wrap" id="histWrap"></div>
+      <div class="row">
+        <button class="small" id="btnExport">💾 ذخیره در فایل (match-history.json)</button>
+        <button class="small" id="btnImport">📂 خواندن از فایل</button>
+        <input type="file" id="fileImport" accept=".json,application/json" hidden>
+        <button class="small" id="btnClear">🗑 پاک‌کردن تاریخچه</button>
+      </div>
+      <button class="ghost" id="btnHistClose">← بستن</button>
+    </div>
+
+    <div class="toast" id="toast"></div>
   </div>
-  <noscript>برای اجرای بازی، جاوااسکریپت مرورگر را روشن کنید.</noscript>
+
+  <div class="help">
+    <span>بازیکن ۱: <kbd>W</kbd><kbd>S</kbd></span>
+    <span>بازیکن ۲: <kbd>↑</kbd><kbd>↓</kbd></span>
+    <span><kbd>Space</kbd> شروع / توقف / ادامه · <kbd>R</kbd> مسابقه‌ی جدید · <kbd>M</kbd> صدا · <kbd>Esc</kbd> منو · <kbd>H</kbd> تاریخچه</span>
+  </div>
 
 <script>
 (() => {
@@ -52,43 +156,37 @@
   const W = canvas.width, H = canvas.height;
   ctx.direction = 'rtl';
 
-  // ---------- تنظیمات بازی ----------
+  // ---------- تنظیمات ----------
   const CFG = {
-    winScore: 7,                 // اولین نفری که به این امتیاز برسد برنده است
+    winScore: 7,
     paddleW: 12, paddleH: 90, paddleMargin: 24, paddleSpeed: 480,
     ballR: 9, ballSpeed0: 400, ballSpeedMax: 1000, speedUp: 1.06,
-    maxBounce: Math.PI / 3,      // حداکثر زاویه‌ی برگشت توپ از راکت (۶۰ درجه)
-    serveDelay: 1.2,             // مکث بین امتیاز و سرو بعدی (ثانیه)
-    // کامپیوتر (راکت راست در حالت «بازی با کامپیوتر»)
-    cpuSpeed: 0.85,              // سرعت راکت کامپیوتر نسبت به راکت بازیکن
-    cpuReaction: 0.12,           // تأخیر واکنش: هر چند ثانیه یک‌بار توپ را «می‌بیند»
-    cpuDeadZone: 10,             // اگر فاصله کمتر از این باشد حرکت نمی‌کند
-    cpuError: 14,                // خطای هدف‌گیری (پیکسل) تا کامپیوتر کامل نباشد
+    maxBounce: Math.PI / 3, serveDelay: 1.2,
+    cpuSpeed: 0.80,      // سرعت کامپیوتر نسبت به بازیکن (کمی کندتر تا قابل بردن باشد)
+    cpuReact: 0.13,      // هر چند ثانیه هدف جدیدی برای کامپیوتر حساب می‌شود
+    cpuError: 26,        // خطای دید کامپیوتر (پیکسل)
   };
   const FONT = 'Tahoma, "Segoe UI", "Vazirmatn", sans-serif';
-  const NAMES  = { left: 'بازیکن ۱', right: 'بازیکن ۲' };
-  const COLORS = { left: '#38bdf8', right: '#fb923c' };
   const fa = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const $ = id => document.getElementById(id);
 
   // ---------- وضعیت ----------
   const keys = new Set();
   const state = {
-    mode: 'menu',   // menu | serve | play | paused | over
-    gameMode: 'pvp',// pvp = دو نفره | cpu = بازی با کامپیوتر (کامپیوتر راکت راست را کنترل می‌کند)
+    screen: 'menu',           // menu | names | serve | play | paused | over | history
+    gameMode: 'pvp',          // pvp = دو نفره | cpu = در برابر کامپیوتر
+    names: { left: 'بازیکن ۱', right: 'بازیکن ۲' },
     left:  { y: H / 2, score: 0, flash: 0 },
     right: { y: H / 2, score: 0, flash: 0 },
     ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, speed: 0 },
+    trail: [], serveTimer: 0, winner: null,
+    message: null, sound: true,
     cpu: { target: H / 2, timer: 0 },
-    trail: [],
-    serveTimer: 0,
-    winner: null,
-    message: null,
-    sound: true,
+    prevScreen: 'menu',       // برای بستن تاریخچه
   };
-  const nameOf = side => state.gameMode === 'cpu' ? (side === 'left' ? 'شما' : 'کامپیوتر') : NAMES[side];
 
-  // ---------- صدا (تولیدشده با WebAudio، بدون فایل خارجی) ----------
+  // ---------- صدا ----------
   let ac = null;
   function beep(freq, dur = 0.06, type = 'square', vol = 0.07) {
     if (!state.sound) return;
@@ -111,82 +209,136 @@
     win:    () => [440, 554, 659, 880].forEach((f, i) => setTimeout(() => beep(f, 0.16, 'triangle', 0.09), i * 130)),
   };
 
-  // ---------- کمکی‌ها ----------
+  // ---------- تاریخچه (ذخیره در این کامپیوتر) ----------
+  const HKEY = 'pong-match-history-v1';
+  function loadHistory() {
+    try { const v = JSON.parse(localStorage.getItem(HKEY) || '[]'); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  }
+  function saveHistory(list) {
+    try { localStorage.setItem(HKEY, JSON.stringify(list)); return true; }
+    catch (e) { return false; }
+  }
+  function recordMatch() {
+    const list = loadHistory();
+    list.unshift({
+      date: new Date().toISOString(),
+      mode: state.gameMode,
+      p1: state.names.left, p2: state.names.right,
+      s1: state.left.score, s2: state.right.score,
+      winner: state.winner,
+    });
+    if (list.length > 1000) list.length = 1000;
+    return saveHistory(list);
+  }
+  const fmtDate = iso => {
+    try { return new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)); }
+    catch (e) { return iso; }
+  };
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  let toastTimer = null;
+  function toast(text) {
+    const t = $('toast'); t.textContent = text; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  // ---------- صفحه‌ها ----------
+  const OVS = { menu: 'ovMenu', names: 'ovNames', over: 'ovOver', history: 'ovHist' };
+  function showScreen(name) {
+    state.screen = name;
+    for (const k in OVS) $(OVS[k]).classList.toggle('hidden', k !== name);
+    if (name === 'history') renderHistory();
+  }
+  function openNames(mode) {
+    state.gameMode = mode;
+    const cpu = mode === 'cpu';
+    $('namesTitle').textContent = cpu ? 'اسمت را بنویس' : 'اسم بازیکن‌ها را بنویس';
+    $('lblP2').style.display = cpu ? 'none' : '';
+    $('inP2').value = '';
+    if (cpu) $('inP2').value = 'کامپیوتر';
+    ['inP1', 'inP2'].forEach(id => $(id).classList.remove('err'));
+    showScreen('names');
+    setTimeout(() => $('inP1').focus(), 50);
+  }
+  function tryStart() {
+    if (state.screen !== 'names') return;
+    const n1 = $('inP1').value.trim();
+    const n2 = state.gameMode === 'cpu' ? 'کامپیوتر' : $('inP2').value.trim();
+    let ok = true;
+    $('inP1').classList.toggle('err', !n1); if (!n1) ok = false;
+    if (state.gameMode === 'pvp') { $('inP2').classList.toggle('err', !n2); if (!n2) ok = false; }
+    if (!ok) { toast('لطفاً اسم بازیکن‌ها را کامل کن'); return; }
+    state.names.left = n1; state.names.right = n2;
+    document.activeElement && document.activeElement.blur();
+    startMatch();
+  }
+  function startMatch() {
+    state.left.score = 0; state.right.score = 0;
+    state.left.y = H / 2; state.right.y = H / 2;
+    state.winner = null; state.message = null;
+    state.cpu.target = H / 2; state.cpu.timer = 0;
+    showScreen('serve');            // همه‌ی لایه‌ها (منو / اسم‌ها / نتیجه) بسته شوند
+    startServe(Math.random() < 0.5 ? -1 : 1);
+    msg('شروع!', 1);
+  }
+  function goMenu() { showScreen('menu'); }
+
+  // ---------- منطق توپ ----------
   const paddleX = side => side === 'left' ? CFG.paddleMargin : W - CFG.paddleMargin - CFG.paddleW;
   const msg = (text, t = 1.2) => { state.message = { text, t, max: t }; };
-
   function serve(dir) {
     const b = state.ball;
     b.x = W / 2; b.y = H / 2; b.speed = CFG.ballSpeed0;
-    const ang = (Math.random() * 2 - 1) * 0.55;   // زاویه‌ی تصادفی
+    const ang = (Math.random() * 2 - 1) * 0.55;
     b.vx = Math.cos(ang) * b.speed * dir;
     b.vy = Math.sin(ang) * b.speed;
     state.trail = [];
   }
-  function startServe(dir) { state.mode = 'serve'; state.serveTimer = CFG.serveDelay; serve(dir); }
-  function resetMatch() {
-    state.left.score = 0; state.right.score = 0;
-    state.left.y = H / 2; state.right.y = H / 2;
-    state.cpu.target = H / 2; state.cpu.timer = 0;
-    state.winner = null;
-    msg('شروع!', 1);
-    startServe(Math.random() < 0.5 ? -1 : 1);
-  }
+  function startServe(dir) { state.screen = 'serve'; state.serveTimer = CFG.serveDelay; serve(dir); }
 
-  // ---------- کامپیوتر (فقط در حالت cpu و فقط راکت راست) ----------
-  function cpuThink() {
-    // وقتی توپ به سوی کامپیوتر می‌آید دنبال توپ می‌رود، وگرنه آرام به وسط برمی‌گردد
-    const b = state.ball;
-    const chase = state.mode === 'play' && b.vx > 0;
-    const y = chase ? b.y : H / 2;
-    state.cpu.target = y + (Math.random() * 2 - 1) * CFG.cpuError;
-  }
-  function updateCpu(dt) {
-    const c = state.cpu;
-    c.timer -= dt;
-    if (c.timer <= 0) { c.timer = CFG.cpuReaction; cpuThink(); }
-    const dy = c.target - state.right.y;
-    if (Math.abs(dy) > CFG.cpuDeadZone) {
-      const maxMv = CFG.paddleSpeed * CFG.cpuSpeed * dt;   // سرعت محدود
-      state.right.y += clamp(dy, -maxMv, maxMv);
-    }
-  }
-
-  // ---------- به‌روزرسانی ----------
   function update(dt) {
     if (state.message) { state.message.t -= dt; if (state.message.t <= 0) state.message = null; }
     state.left.flash  = Math.max(0, state.left.flash - dt);
     state.right.flash = Math.max(0, state.right.flash - dt);
 
-    // حرکت راکت‌ها (در زمان سرو و بازی)
-    if (state.mode === 'serve' || state.mode === 'play') {
+    const inGame = state.screen === 'serve' || state.screen === 'play';
+    if (inGame) {
       const mv = CFG.paddleSpeed * dt;
-      if (keys.has('KeyW'))      state.left.y  -= mv;
-      if (keys.has('KeyS'))      state.left.y  += mv;
-      if (state.gameMode === 'cpu') updateCpu(dt);          // راکت راست: کامپیوتر
-      else {                                                 // راکت راست: بازیکن ۲
+      if (keys.has('KeyW'))      state.left.y -= mv;
+      if (keys.has('KeyS'))      state.left.y += mv;
+      if (state.gameMode === 'pvp') {
         if (keys.has('ArrowUp'))   state.right.y -= mv;
         if (keys.has('ArrowDown')) state.right.y += mv;
+      } else {
+        // کامپیوتر: هر چند لحظه هدف تازه‌ای حساب می‌کند و با کمی خطا و سرعت کمتر دنبال توپ می‌رود
+        const c = state.cpu, b = state.ball;
+        c.timer -= dt;
+        if (c.timer <= 0) {
+          c.timer = CFG.cpuReact;
+          if (b.vx > 0) c.target = b.y + (Math.random() - 0.5) * 2 * CFG.cpuError;
+          else          c.target = H / 2 + (b.y - H / 2) * 0.25;
+        }
+        const dy = c.target - state.right.y;
+        if (Math.abs(dy) > 8) state.right.y += Math.sign(dy) * CFG.paddleSpeed * CFG.cpuSpeed * dt;
       }
       for (const p of [state.left, state.right]) p.y = clamp(p.y, CFG.paddleH / 2, H - CFG.paddleH / 2);
     }
-    if (state.mode === 'serve') {
+    if (state.screen === 'serve') {
       state.serveTimer -= dt;
-      if (state.serveTimer <= 0) state.mode = 'play';
+      if (state.serveTimer <= 0) state.screen = 'play';
       return;
     }
-    if (state.mode !== 'play') return;
+    if (state.screen !== 'play') return;
 
     const b = state.ball;
     b.x += b.vx * dt; b.y += b.vy * dt;
     state.trail.push({ x: b.x, y: b.y });
     if (state.trail.length > 10) state.trail.shift();
 
-    // دیواره‌های بالا و پایین
     if (b.y - CFG.ballR < 0) { b.y = CFG.ballR; b.vy = Math.abs(b.vy); sfx.wall(); }
     if (b.y + CFG.ballR > H) { b.y = H - CFG.ballR; b.vy = -Math.abs(b.vy); sfx.wall(); }
 
-    // برخورد با راکت‌ها — زاویه‌ی برگشت بستگی به جای برخورد دارد
     const hit = (p, x, dir) => {
       const half = CFG.paddleH / 2, r = CFG.ballR;
       if (b.x + r < x || b.x - r > x + CFG.paddleW) return;
@@ -203,7 +355,6 @@
     if (b.vx < 0) hit(state.left, paddleX('left'), +1);
     else          hit(state.right, paddleX('right'), -1);
 
-    // گل
     if (b.x < -CFG.ballR * 2)         afterScore('right');
     else if (b.x > W + CFG.ballR * 2) afterScore('left');
   }
@@ -211,13 +362,28 @@
   function afterScore(scorer) {
     state[scorer].score++;
     sfx.score();
-    if (state[scorer].score >= CFG.winScore) {
-      state.mode = 'over'; state.winner = scorer; state.message = null;
-      sfx.win();
-      return;
-    }
-    msg(`امتیاز برای ${nameOf(scorer)}`, CFG.serveDelay);
-    startServe(scorer === 'left' ? +1 : -1);   // توپ به سوی بازنده
+    if (state[scorer].score >= CFG.winScore) { endMatch(scorer); return; }
+    msg(`امتیاز برای ${state.names[scorer]}`, CFG.serveDelay);
+    startServe(scorer === 'left' ? +1 : -1);
+  }
+
+  function endMatch(winner) {
+    state.winner = winner;
+    const loser = winner === 'left' ? 'right' : 'left';
+    sfx.win();
+    const saved = recordMatch();
+    // عنوان و نتیجه‌ی ستونی
+    $('overTitle').textContent = `${state.names[winner]} برنده شد!`;
+    const row = (name, score, isWinner) =>
+      `<div class="srow${isWinner ? ' winner' : ''}"><span class="n">${esc(name)}</span><span class="s">${fa(score)}</span></div>`;
+    $('overScore').innerHTML = row(state.names.left, state.left.score, winner === 'left') +
+                               row(state.names.right, state.right.score, winner === 'right');
+    $('overSaved').textContent = saved
+      ? 'نتیجه در تاریخچه‌ی این کامپیوتر ذخیره شد.'
+      : 'ذخیره‌ی تاریخچه در این مرورگر ممکن نشد (حافظه‌ی مرورگر بسته است).';
+    $('btnRematch').textContent = `بازی دوباره: ${state.names.left} و ${state.names.right}`;
+    state.trail = [];
+    showScreen('over');
   }
 
   // ---------- رسم ----------
@@ -227,135 +393,166 @@
     ctx.fillRect(x, p.y - CFG.paddleH / 2, CFG.paddleW, CFG.paddleH);
     ctx.shadowBlur = 0;
   }
-
-  // هر خط می‌تواند رشته یا { text, bold, ltr } باشد؛ ltr برای خط انگلیسیِ نتیجه
-  function overlay(title, lines, titleSize = 56) {
-    ctx.fillStyle = 'rgba(11,16,32,0.72)';
-    ctx.fillRect(0, 0, W, H);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = `bold ${titleSize}px ${FONT}`;
-    ctx.fillText(title, W / 2, H / 2 - 60);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = `18px ${FONT}`;
-    lines.forEach((l, i) => {
-      const o = typeof l === 'string' ? { text: l } : l;
-      ctx.direction = o.ltr ? 'ltr' : 'rtl';   // خط نتیجه چپ‌به‌راست رسم می‌شود
-      ctx.fillStyle = o.bold ? '#f8fafc' : '#cbd5e1';
-      ctx.font = `${o.bold ? 'bold ' : ''}18px ${FONT}`;
-      ctx.fillText(o.text, W / 2, H / 2 + 10 + i * 32);
-    });
-    ctx.direction = 'rtl';
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = `18px ${FONT}`;
-  }
-
   function draw() {
-    ctx.fillStyle = '#0b1020';
-    ctx.fillRect(0, 0, W, H);
-
-    // خط وسط
+    ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 3; ctx.setLineDash([12, 14]);
     ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
     ctx.setLineDash([]);
 
-    // امتیازها (اعداد فارسی)
-    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.font = `bold 72px ${FONT}`;
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.fillText(fa(state.left.score), W / 4, 18);
-    ctx.fillText(fa(state.right.score), W * 3 / 4, 18);
+    // امتیاز در جابه‌جایی وسط: عدد بالا، اسم زیرش
+    const inGame = ['serve', 'play', 'paused', 'over'].includes(state.screen);
+    if (inGame) {
+      ctx.textAlign = 'center';
+      ctx.font = `bold 64px ${FONT}`; ctx.textBaseline = 'top';
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillText(fa(state.left.score), W / 4, 16);
+      ctx.fillText(fa(state.right.score), W * 3 / 4, 16);
+      ctx.font = `15px ${FONT}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillText(state.names.left, W / 4, 88);
+      ctx.fillText(state.names.right, W * 3 / 4, 88);
+    }
 
-    // دنباله‌ی توپ
     state.trail.forEach((t, i) => {
       const k = (i + 1) / state.trail.length;
       ctx.fillStyle = `rgba(255,255,255,${0.22 * k})`;
       ctx.beginPath(); ctx.arc(t.x, t.y, CFG.ballR * (0.3 + 0.7 * k), 0, Math.PI * 2); ctx.fill();
     });
 
-    // راکت‌ها
-    drawPaddle(paddleX('left'), state.left, COLORS.left);
-    drawPaddle(paddleX('right'), state.right, COLORS.right);
+    drawPaddle(paddleX('left'), state.left, '#38bdf8');
+    drawPaddle(paddleX('right'), state.right, '#fb923c');
 
-    // توپ
-    if (state.mode !== 'menu') {
-      ctx.shadowColor = '#fff'; ctx.shadowBlur = 16;
-      ctx.fillStyle = '#fff';
+    if (inGame) {
+      ctx.shadowColor = '#fff'; ctx.shadowBlur = 16; ctx.fillStyle = '#fff';
       ctx.beginPath(); ctx.arc(state.ball.x, state.ball.y, CFG.ballR, 0, Math.PI * 2); ctx.fill();
       ctx.shadowBlur = 0;
     }
 
-    // پیام موقت (مثل «امتیاز برای بازیکن ۱»)
-    if (state.message && state.mode !== 'menu' && state.mode !== 'over') {
+    if (state.message && (state.screen === 'serve' || state.screen === 'play')) {
       const m = state.message;
       ctx.globalAlpha = clamp(m.t / m.max * 1.5, 0, 1);
       ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = `bold 26px ${FONT}`;
-      ctx.fillText(m.text, W / 2, H / 2 + 70);
+      ctx.font = `bold 24px ${FONT}`;
+      ctx.fillText(m.text, W / 2, H / 2 + 72);
       ctx.globalAlpha = 1;
     }
-
-    if (state.mode === 'menu') {
-      const cpu = state.gameMode === 'cpu';
-      overlay('پونگ', [
-        { text: `حالت بازی:  ${cpu ? 'بازی با کامپیوتر' : 'دو نفره'}`, bold: true },
-        '← / → یا A / D : تغییر حالت بازی',
-        '',
-        cpu ? 'شما (راکت چپ):   W / S' : `${NAMES.left} (چپ):   W / S`,
-        cpu ? 'کامپیوتر (راکت راست)' : `${NAMES.right} (راست):   ↑ / ↓`,
-        'اولین نفری که ۷ امتیاز بگیرد برنده است',
-        '',
-        'برای شروع  Space  را بزنید',
-      ], 84);
-    } else if (state.mode === 'paused') {
-      overlay('توقف', ['Space برای ادامه  ·  R برای مسابقه‌ی جدید']);
-    } else if (state.mode === 'over') {
-      const s = state, cpu = s.gameMode === 'cpu';
-      const title = cpu
-        ? (s.winner === 'left' ? 'شما بردید!' : 'کامپیوتر برد!')
-        : `${NAMES[s.winner]} برنده شد!`;
-      // خط نتیجه: انگلیسی و چپ‌به‌راست، با اعداد لاتین — امتیاز راکت چپ اول
-      const scoreLine = cpu
-        ? `You  ${s.left.score} — ${s.right.score}  Computer`
-        : `Player 1  ${s.left.score} — ${s.right.score}  Player 2`;
-      overlay(title, [
-        { text: scoreLine, ltr: true },
-        '',
-        'Space برای بازی دوباره',
-      ]);
+    if (state.screen === 'paused') {
+      ctx.fillStyle = 'rgba(11,16,32,0.7)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `bold 44px ${FONT}`; ctx.fillText('توقف', W / 2, H / 2 - 24);
+      ctx.font = `17px ${FONT}`; ctx.fillStyle = '#cbd5e1';
+      ctx.fillText('Space برای ادامه  ·  R برای شروع دوباره  ·  Esc برای منو', W / 2, H / 2 + 30);
     }
   }
 
-  // ---------- ورودی (e.code مستقل از زبان کیبورد است؛ با کیبورد فارسی هم کار می‌کند) ----------
-  const GAME_KEYS = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyR', 'KeyM', 'Escape'];
-  const MODE_KEYS = ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'];   // فقط در منو
+  // ---------- تاریخچه: جدول، فایل ----------
+  function renderHistory() {
+    const list = loadHistory();
+    if (!list.length) { $('histWrap').innerHTML = '<div class="empty">هنوز بازی‌ای ثبت نشده است. یک بازی تمام کن تا اینجا ذخیره شود.</div>'; return; }
+    const rows = list.map(m => {
+      const w = m.winner === 'left' ? 1 : 2;
+      const mode = m.mode === 'cpu' ? 'با کامپیوتر' : 'دو نفره';
+      return `<tr class="w${w}"><td>${esc(fmtDate(m.date))}</td><td>${mode}</td><td>${esc(m.p1)}</td><td>${esc(m.p2)}</td>` +
+             `<td>${fa(m.s1)} — ${fa(m.s2)}</td><td>${esc(m.winner === 'left' ? m.p1 : m.p2)}</td></tr>`;
+    }).join('');
+    $('histWrap').innerHTML = '<table class="hist"><thead><tr><th>تاریخ</th><th>نوع</th><th>بازیکن ۱</th><th>بازیکن ۲</th><th>نتیجه</th><th>برنده</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+  async function exportHistory() {
+    const text = JSON.stringify(loadHistory(), null, 2);
+    if (window.showSaveFilePicker) {
+      try {
+        const h = await window.showSaveFilePicker({ suggestedName: 'match-history.json',
+          types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] });
+        const w = await h.createWritable(); await w.write(text); await w.close();
+        toast('فایل تاریخچه ذخیره شد'); return;
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = 'match-history.json'; a.click();
+    toast('فایل تاریخچه دانلود شد (پوشه‌ی Downloads)');
+  }
+  function importHistory(file) {
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const data = JSON.parse(r.result);
+        if (!Array.isArray(data)) throw new Error('bad');
+        const cur = loadHistory();
+        const seen = new Set(cur.map(m => m.date));
+        let added = 0;
+        for (const m of data) {
+          if (m && m.date && !seen.has(m.date)) { cur.push(m); added++; }
+        }
+        cur.sort((a, b) => (a.date < b.date ? 1 : -1));
+        saveHistory(cur.slice(0, 1000));
+        renderHistory();
+        toast(`${fa(added)} بازی از فایل خوانده شد`);
+      } catch (e) { toast('این فایل یک تاریخچه‌ی معتبر نیست'); }
+    };
+    r.readAsText(file);
+  }
+
+  // ---------- ورودی ----------
+  const GAME_KEYS = ['Space', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'KeyR', 'KeyM', 'Escape', 'KeyH', 'Enter'];
   window.addEventListener('keydown', e => {
-    if (GAME_KEYS.includes(e.code)) e.preventDefault();
+    const inInput = e.target && e.target.tagName === 'INPUT';
+    if (!inInput && GAME_KEYS.includes(e.code)) e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
-    // تغییر حالت بازی فقط در صفحه‌ی منو
-    if (state.mode === 'menu' && MODE_KEYS.includes(e.code)) {
-      state.gameMode = state.gameMode === 'cpu' ? 'pvp' : 'cpu';
+
+    if (e.code === 'KeyM') { state.sound = !state.sound; toast(state.sound ? 'صدا: روشن' : 'صدا: خاموش'); return; }
+    if (e.code === 'KeyH') {
+      if (state.screen === 'history') { showScreen(state.prevScreen === 'history' ? 'menu' : state.prevScreen); }
+      else if (state.screen === 'menu' || state.screen === 'over' || state.screen === 'paused') {
+        state.prevScreen = state.screen; showScreen('history');
+      }
+      return;
     }
-    if (e.code === 'KeyM') { state.sound = !state.sound; msg(state.sound ? 'صدا: روشن' : 'صدا: خاموش'); }
-    if (e.code === 'KeyR') resetMatch();
-    if (e.code === 'Space' || e.code === 'Escape') {
-      if (e.code === 'Escape' && state.mode !== 'play' && state.mode !== 'paused') return;
-      if (state.mode === 'menu' || state.mode === 'over') resetMatch();
-      else if (state.mode === 'play') state.mode = 'paused';
-      else if (state.mode === 'paused') state.mode = 'play';
+    if (e.code === 'Escape') {
+      if (state.screen === 'history') { showScreen(state.prevScreen || 'menu'); return; }
+      if (state.screen !== 'names') { goMenu(); return; }
+    }
+
+    // صفحه‌ی اسم‌ها: Space یا Enter شروع می‌کند
+    if (state.screen === 'names') {
+      if (e.code === 'Enter' || e.code === 'Space') { if (e.code === 'Space') e.preventDefault(); tryStart(); }
+      return;
+    }
+    if (inInput) return;
+
+    if (e.code === 'KeyR' && ['serve', 'play', 'paused', 'over'].includes(state.screen)) { startMatch(); return; }
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (state.screen === 'over') { startMatch(); return; }
+      if (state.screen === 'play') { state.screen = 'paused'; return; }
+      if (state.screen === 'paused') { state.screen = 'play'; return; }
     }
   });
   window.addEventListener('keyup', e => keys.delete(e.code));
-  window.addEventListener('blur', () => { keys.clear(); if (state.mode === 'play') state.mode = 'paused'; });
+  window.addEventListener('blur', () => { keys.clear(); if (state.screen === 'play') state.screen = 'paused'; });
+
+  // دکمه‌ها
+  $('btn2p').onclick   = () => openNames('pvp');
+  $('btnCpu').onclick  = () => openNames('cpu');
+  $('btnBack').onclick = () => goMenu();
+  $('btnStart').onclick = () => tryStart();
+  $('btnHist0').onclick = () => { state.prevScreen = 'menu'; showScreen('history'); };
+  $('btnHistClose').onclick = () => showScreen(state.prevScreen || 'menu');
+  $('btnMenu').onclick   = () => goMenu();
+  $('btnRematch').onclick = () => startMatch();
+  $('btnExport').onclick = () => exportHistory();
+  $('btnImport').onclick = () => $('fileImport').click();
+  $('fileImport').onchange = e => { if (e.target.files[0]) importHistory(e.target.files[0]); e.target.value = ''; };
+  $('btnClear').onclick = () => {
+    if (!loadHistory().length) { toast('تاریخچه خالی است'); return; }
+    if (confirm('کل تاریخچه‌ی بازی‌ها پاک شود؟')) { saveHistory([]); renderHistory(); toast('تاریخچه پاک شد'); }
+  };
 
   // ---------- حلقه‌ی بازی ----------
   let last = performance.now();
   function loop(now) {
-    const dt = Math.min(0.033, (now - last) / 1000);
-    last = now;
-    update(dt);
-    draw();
+    const dt = Math.min(0.033, (now - last) / 1000); last = now;
+    update(dt); draw();
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
