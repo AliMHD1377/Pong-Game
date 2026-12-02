@@ -40,6 +40,7 @@
     <span class="p1">بازیکن ۱ (راکت چپ): <kbd>W</kbd><kbd>S</kbd></span>
     <span class="p2">بازیکن ۲ (راکت راست): <kbd>↑</kbd><kbd>↓</kbd></span>
     <span class="keys"><kbd>Space</kbd> شروع / توقف · <kbd>R</kbd> مسابقه‌ی جدید · <kbd>M</kbd> صدا</span>
+    <span class="keys">← / → یا A / D : تغییر حالت بازی</span>
   </div>
   <noscript>برای اجرای بازی، جاوااسکریپت مرورگر را روشن کنید.</noscript>
 
@@ -58,6 +59,11 @@
     ballR: 9, ballSpeed0: 400, ballSpeedMax: 1000, speedUp: 1.06,
     maxBounce: Math.PI / 3,      // حداکثر زاویه‌ی برگشت توپ از راکت (۶۰ درجه)
     serveDelay: 1.2,             // مکث بین امتیاز و سرو بعدی (ثانیه)
+    // کامپیوتر (راکت راست در حالت «بازی با کامپیوتر»)
+    cpuSpeed: 0.85,              // سرعت راکت کامپیوتر نسبت به راکت بازیکن
+    cpuReaction: 0.12,           // تأخیر واکنش: هر چند ثانیه یک‌بار توپ را «می‌بیند»
+    cpuDeadZone: 10,             // اگر فاصله کمتر از این باشد حرکت نمی‌کند
+    cpuError: 14,                // خطای هدف‌گیری (پیکسل) تا کامپیوتر کامل نباشد
   };
   const FONT = 'Tahoma, "Segoe UI", "Vazirmatn", sans-serif';
   const NAMES  = { left: 'بازیکن ۱', right: 'بازیکن ۲' };
@@ -69,15 +75,18 @@
   const keys = new Set();
   const state = {
     mode: 'menu',   // menu | serve | play | paused | over
+    gameMode: 'pvp',// pvp = دو نفره | cpu = بازی با کامپیوتر (کامپیوتر راکت راست را کنترل می‌کند)
     left:  { y: H / 2, score: 0, flash: 0 },
     right: { y: H / 2, score: 0, flash: 0 },
     ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, speed: 0 },
+    cpu: { target: H / 2, timer: 0 },
     trail: [],
     serveTimer: 0,
     winner: null,
     message: null,
     sound: true,
   };
+  const nameOf = side => state.gameMode === 'cpu' ? (side === 'left' ? 'شما' : 'کامپیوتر') : NAMES[side];
 
   // ---------- صدا (تولیدشده با WebAudio، بدون فایل خارجی) ----------
   let ac = null;
@@ -118,9 +127,29 @@
   function resetMatch() {
     state.left.score = 0; state.right.score = 0;
     state.left.y = H / 2; state.right.y = H / 2;
+    state.cpu.target = H / 2; state.cpu.timer = 0;
     state.winner = null;
     msg('شروع!', 1);
     startServe(Math.random() < 0.5 ? -1 : 1);
+  }
+
+  // ---------- کامپیوتر (فقط در حالت cpu و فقط راکت راست) ----------
+  function cpuThink() {
+    // وقتی توپ به سوی کامپیوتر می‌آید دنبال توپ می‌رود، وگرنه آرام به وسط برمی‌گردد
+    const b = state.ball;
+    const chase = state.mode === 'play' && b.vx > 0;
+    const y = chase ? b.y : H / 2;
+    state.cpu.target = y + (Math.random() * 2 - 1) * CFG.cpuError;
+  }
+  function updateCpu(dt) {
+    const c = state.cpu;
+    c.timer -= dt;
+    if (c.timer <= 0) { c.timer = CFG.cpuReaction; cpuThink(); }
+    const dy = c.target - state.right.y;
+    if (Math.abs(dy) > CFG.cpuDeadZone) {
+      const maxMv = CFG.paddleSpeed * CFG.cpuSpeed * dt;   // سرعت محدود
+      state.right.y += clamp(dy, -maxMv, maxMv);
+    }
   }
 
   // ---------- به‌روزرسانی ----------
@@ -134,8 +163,11 @@
       const mv = CFG.paddleSpeed * dt;
       if (keys.has('KeyW'))      state.left.y  -= mv;
       if (keys.has('KeyS'))      state.left.y  += mv;
-      if (keys.has('ArrowUp'))   state.right.y -= mv;
-      if (keys.has('ArrowDown')) state.right.y += mv;
+      if (state.gameMode === 'cpu') updateCpu(dt);          // راکت راست: کامپیوتر
+      else {                                                 // راکت راست: بازیکن ۲
+        if (keys.has('ArrowUp'))   state.right.y -= mv;
+        if (keys.has('ArrowDown')) state.right.y += mv;
+      }
       for (const p of [state.left, state.right]) p.y = clamp(p.y, CFG.paddleH / 2, H - CFG.paddleH / 2);
     }
     if (state.mode === 'serve') {
@@ -184,7 +216,7 @@
       sfx.win();
       return;
     }
-    msg(`امتیاز برای ${NAMES[scorer]}`, CFG.serveDelay);
+    msg(`امتیاز برای ${nameOf(scorer)}`, CFG.serveDelay);
     startServe(scorer === 'left' ? +1 : -1);   // توپ به سوی بازنده
   }
 
@@ -196,6 +228,7 @@
     ctx.shadowBlur = 0;
   }
 
+  // هر خط می‌تواند رشته یا { text, bold, ltr } باشد؛ ltr برای خط انگلیسیِ نتیجه
   function overlay(title, lines, titleSize = 56) {
     ctx.fillStyle = 'rgba(11,16,32,0.72)';
     ctx.fillRect(0, 0, W, H);
@@ -205,7 +238,16 @@
     ctx.fillText(title, W / 2, H / 2 - 60);
     ctx.fillStyle = '#cbd5e1';
     ctx.font = `18px ${FONT}`;
-    lines.forEach((l, i) => ctx.fillText(l, W / 2, H / 2 + 10 + i * 32));
+    lines.forEach((l, i) => {
+      const o = typeof l === 'string' ? { text: l } : l;
+      ctx.direction = o.ltr ? 'ltr' : 'rtl';   // خط نتیجه چپ‌به‌راست رسم می‌شود
+      ctx.fillStyle = o.bold ? '#f8fafc' : '#cbd5e1';
+      ctx.font = `${o.bold ? 'bold ' : ''}18px ${FONT}`;
+      ctx.fillText(o.text, W / 2, H / 2 + 10 + i * 32);
+    });
+    ctx.direction = 'rtl';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = `18px ${FONT}`;
   }
 
   function draw() {
@@ -254,9 +296,13 @@
     }
 
     if (state.mode === 'menu') {
+      const cpu = state.gameMode === 'cpu';
       overlay('پونگ', [
-        `${NAMES.left} (چپ):   W / S`,
-        `${NAMES.right} (راست):   ↑ / ↓`,
+        { text: `حالت بازی:  ${cpu ? 'بازی با کامپیوتر' : 'دو نفره'}`, bold: true },
+        '← / → یا A / D : تغییر حالت بازی',
+        '',
+        cpu ? 'شما (راکت چپ):   W / S' : `${NAMES.left} (چپ):   W / S`,
+        cpu ? 'کامپیوتر (راکت راست)' : `${NAMES.right} (راست):   ↑ / ↓`,
         'اولین نفری که ۷ امتیاز بگیرد برنده است',
         '',
         'برای شروع  Space  را بزنید',
@@ -264,9 +310,16 @@
     } else if (state.mode === 'paused') {
       overlay('توقف', ['Space برای ادامه  ·  R برای مسابقه‌ی جدید']);
     } else if (state.mode === 'over') {
-      const s = state;
-      overlay(`${NAMES[s.winner]} برنده شد!`, [
-        `${NAMES.left} ${fa(s.left.score)} — ${fa(s.right.score)} ${NAMES.right}`,
+      const s = state, cpu = s.gameMode === 'cpu';
+      const title = cpu
+        ? (s.winner === 'left' ? 'شما بردید!' : 'کامپیوتر برد!')
+        : `${NAMES[s.winner]} برنده شد!`;
+      // خط نتیجه: انگلیسی و چپ‌به‌راست، با اعداد لاتین — امتیاز راکت چپ اول
+      const scoreLine = cpu
+        ? `You  ${s.left.score} — ${s.right.score}  Computer`
+        : `Player 1  ${s.left.score} — ${s.right.score}  Player 2`;
+      overlay(title, [
+        { text: scoreLine, ltr: true },
         '',
         'Space برای بازی دوباره',
       ]);
@@ -274,11 +327,16 @@
   }
 
   // ---------- ورودی (e.code مستقل از زبان کیبورد است؛ با کیبورد فارسی هم کار می‌کند) ----------
-  const GAME_KEYS = ['Space', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'KeyR', 'KeyM', 'Escape'];
+  const GAME_KEYS = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyR', 'KeyM', 'Escape'];
+  const MODE_KEYS = ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'];   // فقط در منو
   window.addEventListener('keydown', e => {
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
+    // تغییر حالت بازی فقط در صفحه‌ی منو
+    if (state.mode === 'menu' && MODE_KEYS.includes(e.code)) {
+      state.gameMode = state.gameMode === 'cpu' ? 'pvp' : 'cpu';
+    }
     if (e.code === 'KeyM') { state.sound = !state.sound; msg(state.sound ? 'صدا: روشن' : 'صدا: خاموش'); }
     if (e.code === 'KeyR') resetMatch();
     if (e.code === 'Space' || e.code === 'Escape') {
